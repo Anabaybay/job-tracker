@@ -1,0 +1,1221 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HRV Job Tracker</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap');
+
+  :root {
+    --bg: #0f1117;
+    --bg2: #161b27;
+    --bg3: #1e2535;
+    --border: #2a3248;
+    --accent: #00d4aa;
+    --accent2: #0099ff;
+    --warn: #ffb347;
+    --danger: #ff5c5c;
+    --text: #e8eaf0;
+    --text2: #8892a4;
+    --text3: #4a5568;
+    --mono: 'IBM Plex Mono', monospace;
+    --sans: 'IBM Plex Sans', sans-serif;
+    --radius: 8px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    font-size: 14px;
+  }
+
+  /* TOP NAV */
+  .topnav {
+    background: var(--bg2);
+    border-bottom: 1px solid var(--border);
+    padding: 0 20px;
+    display: flex;
+    align-items: center;
+    gap: 0;
+    height: 52px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .logo {
+    font-family: var(--mono);
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--accent);
+    margin-right: 32px;
+    letter-spacing: -0.5px;
+  }
+  .logo span { color: var(--text2); }
+  .nav-tabs { display: flex; gap: 0; height: 100%; }
+  .nav-tab {
+    padding: 0 16px;
+    cursor: pointer;
+    color: var(--text2);
+    font-size: 13px;
+    font-weight: 500;
+    border-bottom: 2px solid transparent;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+  .nav-tab:hover { color: var(--text); }
+  .nav-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .nav-tab .badge {
+    background: var(--bg3);
+    color: var(--text2);
+    font-family: var(--mono);
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 10px;
+  }
+  .nav-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  .btn-add {
+    background: var(--accent);
+    color: #000;
+    border: none;
+    padding: 7px 14px;
+    border-radius: var(--radius);
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.15s;
+  }
+  .btn-add:hover { opacity: 0.85; }
+
+  /* MAIN */
+  .main { padding: 20px; max-width: 1400px; margin: 0 auto; }
+
+  /* VIEW PANELS */
+  .view { display: none; }
+  .view.active { display: block; }
+
+  /* STATS ROW */
+  .stats-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+  .stat-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+  }
+  .stat-label { font-size: 11px; color: var(--text2); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
+  .stat-value { font-family: var(--mono); font-size: 24px; font-weight: 600; color: var(--text); }
+  .stat-value.accent { color: var(--accent); }
+  .stat-value.warn { color: var(--warn); }
+  .stat-value.danger { color: var(--danger); }
+
+  /* FILTERS */
+  .filters {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .filter-input {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 7px 12px;
+    border-radius: var(--radius);
+    font-family: var(--sans);
+    font-size: 13px;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  .filter-input:focus { border-color: var(--accent); }
+  .filter-input::placeholder { color: var(--text3); }
+  .filter-select {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 7px 10px;
+    border-radius: var(--radius);
+    font-family: var(--sans);
+    font-size: 13px;
+    outline: none;
+    cursor: pointer;
+  }
+  .filter-select option { background: var(--bg2); }
+
+  /* JOB TABLE */
+  .job-table-wrap {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  table { width: 100%; border-collapse: collapse; }
+  thead tr { background: var(--bg3); }
+  th {
+    padding: 10px 14px;
+    text-align: left;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text2);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  td {
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+    font-size: 13px;
+  }
+  tr:last-child td { border-bottom: none; }
+  tbody tr { transition: background 0.1s; cursor: pointer; }
+  tbody tr:hover { background: var(--bg3); }
+
+  .case-num {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--accent2);
+    font-weight: 500;
+  }
+  .client-name { font-weight: 500; color: var(--text); }
+  .address-cell { color: var(--text2); font-size: 12px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* STATUS BADGES */
+  .badge-status {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 500;
+    font-family: var(--mono);
+    white-space: nowrap;
+  }
+  .s-new { background: #1a2a4a; color: #60a5fa; border: 1px solid #2a4a8a; }
+  .s-pending { background: #2a2010; color: var(--warn); border: 1px solid #4a3810; }
+  .s-waiting { background: #2a1a10; color: #fb923c; border: 1px solid #4a2a10; }
+  .s-scheduled { background: #0a2a1a; color: var(--accent); border: 1px solid #0a4a2a; }
+  .s-installed { background: #1a2a1a; color: #86efac; border: 1px solid #1a4a1a; }
+  .s-complete { background: #1a1a2a; color: #c084fc; border: 1px solid #2a1a4a; }
+  .s-cancelled { background: #2a1a1a; color: var(--danger); border: 1px solid #4a1a1a; }
+
+  /* SYSTEM TYPE */
+  .sys-badge {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    font-family: var(--mono);
+  }
+  .sys-hrv { background: #0a2535; color: #38bdf8; }
+  .sys-water { background: #0a1a35; color: #818cf8; }
+  .sys-heatpump { background: #250a10; color: #fb7185; }
+  .sys-upgrade { background: #100a25; color: #a78bfa; }
+
+  /* CALL COUNTER */
+  .call-counter {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .call-dots { display: flex; gap: 3px; }
+  .call-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--border);
+  }
+  .call-dot.filled { background: var(--accent2); }
+  .call-dot.maxed { background: var(--warn); }
+  .btn-call {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--text2);
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.15s;
+    font-family: var(--mono);
+  }
+  .btn-call:hover { border-color: var(--accent2); color: var(--accent2); }
+  .btn-call:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  .action-btns { display: flex; gap: 4px; }
+  .btn-icon {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--text2);
+    width: 28px; height: 28px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 13px;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.15s;
+  }
+  .btn-icon:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-icon.danger:hover { border-color: var(--danger); color: var(--danger); }
+
+  /* MODAL */
+  .modal-overlay {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.7);
+    z-index: 1000;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    width: 100%;
+    max-width: 640px;
+    max-height: 90vh;
+    overflow-y: auto;
+  }
+  .modal-header {
+    padding: 20px 24px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .modal-title { font-size: 16px; font-weight: 600; }
+  .modal-body { padding: 20px 24px; }
+  .modal-footer {
+    padding: 16px 24px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+  }
+
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .form-group { display: flex; flex-direction: column; gap: 6px; }
+  .form-group.full { grid-column: 1 / -1; }
+  .form-label { font-size: 12px; color: var(--text2); font-weight: 500; }
+  .form-input, .form-select, .form-textarea {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 9px 12px;
+    border-radius: var(--radius);
+    font-family: var(--sans);
+    font-size: 13px;
+    outline: none;
+    transition: border-color 0.15s;
+    width: 100%;
+  }
+  .form-input:focus, .form-select:focus, .form-textarea:focus { border-color: var(--accent); }
+  .form-textarea { resize: vertical; min-height: 80px; }
+  .form-select option { background: var(--bg2); }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #000;
+    border: none;
+    padding: 9px 20px;
+    border-radius: var(--radius);
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.15s;
+  }
+  .btn-primary:hover { opacity: 0.85; }
+  .btn-secondary {
+    background: none;
+    color: var(--text2);
+    border: 1px solid var(--border);
+    padding: 9px 20px;
+    border-radius: var(--radius);
+    font-family: var(--sans);
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .btn-secondary:hover { border-color: var(--text2); color: var(--text); }
+  .btn-danger {
+    background: none;
+    color: var(--danger);
+    border: 1px solid var(--danger);
+    padding: 9px 20px;
+    border-radius: var(--radius);
+    font-family: var(--sans);
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .btn-danger:hover { background: rgba(255,92,92,0.1); }
+
+  /* GENERATED TEXT MODAL */
+  .gen-box {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.7;
+    color: var(--text);
+    white-space: pre-wrap;
+    margin-bottom: 12px;
+    min-height: 120px;
+  }
+  .btn-copy {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    color: var(--accent);
+    padding: 7px 14px;
+    border-radius: var(--radius);
+    font-family: var(--mono);
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .btn-copy:hover { border-color: var(--accent); background: rgba(0,212,170,0.08); }
+  .btn-copy.copied { color: #86efac; border-color: #86efac; }
+
+  /* SCHEDULE VIEW */
+  .schedule-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 10px;
+  }
+  .schedule-day {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .schedule-day-header {
+    padding: 10px 14px;
+    background: var(--bg3);
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    font-weight: 600;
+    font-family: var(--mono);
+    color: var(--text2);
+  }
+  .schedule-day-header .day-num { font-size: 20px; color: var(--text); display: block; }
+  .schedule-job {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    transition: background 0.1s;
+  }
+  .schedule-job:last-child { border-bottom: none; }
+  .schedule-job:hover { background: var(--bg3); }
+  .schedule-job-name { font-size: 13px; font-weight: 500; }
+  .schedule-job-sys { font-size: 11px; color: var(--text2); margin-top: 2px; }
+  .empty-day { padding: 12px 14px; color: var(--text3); font-size: 12px; }
+
+  /* TOAST */
+  .toast {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    background: var(--bg3);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    padding: 12px 18px;
+    border-radius: var(--radius);
+    font-size: 13px;
+    font-family: var(--mono);
+    z-index: 9999;
+    opacity: 0;
+    transform: translateY(10px);
+    transition: all 0.25s;
+    pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.error { border-color: var(--danger); color: var(--danger); }
+
+  /* LOADING */
+  .loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 60px;
+    color: var(--text2);
+    font-family: var(--mono);
+    font-size: 13px;
+    gap: 10px;
+  }
+  .spinner {
+    width: 16px; height: 16px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .empty-state {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--text3);
+  }
+  .empty-state-title { font-size: 16px; color: var(--text2); margin-bottom: 8px; }
+
+  /* WAITING VIEW */
+  .waiting-list { display: flex; flex-direction: column; gap: 8px; }
+  .waiting-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 18px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    cursor: pointer;
+    transition: border-color 0.15s;
+  }
+  .waiting-card:hover { border-color: var(--warn); }
+  .waiting-info { flex: 1; }
+  .waiting-name { font-weight: 500; font-size: 14px; }
+  .waiting-for { font-size: 12px; color: var(--warn); margin-top: 3px; }
+  .waiting-days { font-family: var(--mono); font-size: 12px; color: var(--text2); }
+  .waiting-actions { display: flex; gap: 6px; }
+
+  /* SECTION HEADER */
+  .section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+  }
+  .section-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text2);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  /* MONTH NAV */
+  .month-nav {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .month-label { font-family: var(--mono); font-size: 15px; font-weight: 600; min-width: 140px; text-align: center; }
+  .btn-nav {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    color: var(--text2);
+    width: 30px; height: 30px;
+    border-radius: var(--radius);
+    cursor: pointer;
+    font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.15s;
+  }
+  .btn-nav:hover { border-color: var(--accent); color: var(--accent); }
+
+  .salesperson-cell { font-size: 12px; color: var(--text2); }
+  .install-date-cell { font-family: var(--mono); font-size: 12px; color: var(--text2); }
+
+  /* CONFIG VIEW */
+  .config-section {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    margin-bottom: 16px;
+    max-width: 600px;
+  }
+  .config-title { font-size: 14px; font-weight: 600; margin-bottom: 14px; }
+  .config-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .config-item input {
+    flex: 1;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 7px 12px;
+    border-radius: var(--radius);
+    font-family: var(--sans);
+    font-size: 13px;
+    outline: none;
+  }
+  .config-item input:focus { border-color: var(--accent); }
+
+  @media (max-width: 768px) {
+    .form-grid { grid-template-columns: 1fr; }
+    .nav-tabs { gap: 0; overflow-x: auto; }
+    .main { padding: 12px; }
+    th:nth-child(4), td:nth-child(4),
+    th:nth-child(5), td:nth-child(5) { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- TOP NAV -->
+<nav class="topnav">
+  <div class="logo">HRV<span>/tracker</span></div>
+  <div class="nav-tabs">
+    <div class="nav-tab active" onclick="switchView('jobs')" id="tab-jobs">
+      Jobs <span class="badge" id="badge-jobs">0</span>
+    </div>
+    <div class="nav-tab" onclick="switchView('waiting')" id="tab-waiting">
+      Waiting <span class="badge" id="badge-waiting">0</span>
+    </div>
+    <div class="nav-tab" onclick="switchView('schedule')" id="tab-schedule">Schedule</div>
+    <div class="nav-tab" onclick="switchView('config')" id="tab-config">Config</div>
+  </div>
+  <div class="nav-right">
+    <button class="btn-add" onclick="openNewJobModal()">+ New Job</button>
+  </div>
+</nav>
+
+<!-- MAIN -->
+<div class="main">
+
+  <!-- JOBS VIEW -->
+  <div class="view active" id="view-jobs">
+    <div class="stats-row" id="stats-row"></div>
+    <div class="filters">
+      <input class="filter-input" id="search" placeholder="Search name, case, address..." oninput="renderTable()" style="width:220px">
+      <select class="filter-select" id="filter-status" onchange="renderTable()">
+        <option value="">All status</option>
+        <option value="New">New</option>
+        <option value="Pending Info">Pending Info</option>
+        <option value="Waiting">Waiting</option>
+        <option value="Scheduled">Scheduled</option>
+        <option value="Installed">Installed</option>
+        <option value="Complete">Complete</option>
+        <option value="Cancelled">Cancelled</option>
+      </select>
+      <select class="filter-select" id="filter-system" onchange="renderTable()">
+        <option value="">All systems</option>
+        <option value="HRV">HRV</option>
+        <option value="Water">Water</option>
+        <option value="Heat Pump">Heat Pump</option>
+        <option value="UpGrade">UpGrade</option>
+      </select>
+      <select class="filter-select" id="filter-sales" onchange="renderTable()">
+        <option value="">All sales</option>
+      </select>
+    </div>
+    <div class="job-table-wrap">
+      <div id="table-loading" class="loading"><div class="spinner"></div> Loading jobs...</div>
+      <table id="job-table" style="display:none">
+        <thead>
+          <tr>
+            <th>Case #</th>
+            <th>Client</th>
+            <th>Address</th>
+            <th>System</th>
+            <th>Sales</th>
+            <th>Status</th>
+            <th>Install Date</th>
+            <th>Calls</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="job-tbody"></tbody>
+      </table>
+      <div id="table-empty" class="empty-state" style="display:none">
+        <div class="empty-state-title">No jobs found</div>
+        <div style="font-size:13px;color:var(--text3);margin-top:4px">Try adjusting filters or add a new job</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- WAITING VIEW -->
+  <div class="view" id="view-waiting">
+    <div class="section-header">
+      <div class="section-title">Waiting for data / action</div>
+    </div>
+    <div class="waiting-list" id="waiting-list"></div>
+  </div>
+
+  <!-- SCHEDULE VIEW -->
+  <div class="view" id="view-schedule">
+    <div class="month-nav">
+      <button class="btn-nav" onclick="changeMonth(-1)">&#8249;</button>
+      <div class="month-label" id="month-label"></div>
+      <button class="btn-nav" onclick="changeMonth(1)">&#8250;</button>
+    </div>
+    <div class="schedule-grid" id="schedule-grid"></div>
+  </div>
+
+  <!-- CONFIG VIEW -->
+  <div class="view" id="view-config">
+    <div class="config-section">
+      <div class="config-title">Salespeople</div>
+      <div id="sales-list"></div>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <input type="text" id="new-sales-input" placeholder="Add name..." style="flex:1;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:7px 12px;border-radius:var(--radius);font-family:var(--sans);font-size:13px;outline:none;">
+        <button class="btn-primary" onclick="addSalesperson()">Add</button>
+      </div>
+    </div>
+    <div class="config-section">
+      <div class="config-title">Supabase Connection</div>
+      <div style="font-size:12px;color:var(--text2);margin-bottom:12px;">Update these if you need to reconnect to a different project.</div>
+      <div class="form-group" style="margin-bottom:10px">
+        <label class="form-label">Project URL</label>
+        <input type="text" id="cfg-url" class="form-input" placeholder="https://xxx.supabase.co">
+      </div>
+      <div class="form-group" style="margin-bottom:10px">
+        <label class="form-label">Anon Key</label>
+        <input type="text" id="cfg-key" class="form-input" placeholder="eyJ...">
+      </div>
+      <button class="btn-primary" onclick="saveConfig()">Save & Reconnect</button>
+    </div>
+  </div>
+
+</div>
+
+<!-- JOB MODAL -->
+<div class="modal-overlay" id="job-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="modal-title">New Job</div>
+      <button class="btn-icon" onclick="closeModal('job-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="form-group">
+          <label class="form-label">Case Number</label>
+          <input type="text" id="f-case" class="form-input" placeholder="e.g. CAS-001234">
+        </div>
+        <div class="form-group">
+          <label class="form-label">System Type</label>
+          <select id="f-system" class="form-select">
+            <option value="HRV">HRV</option>
+            <option value="Water">Water</option>
+            <option value="Heat Pump">Heat Pump</option>
+            <option value="UpGrade">UpGrade</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Client Name</label>
+          <input type="text" id="f-client" class="form-input" placeholder="Full name">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Salesperson</label>
+          <select id="f-sales" class="form-select"></select>
+        </div>
+        <div class="form-group full">
+          <label class="form-label">Address</label>
+          <input type="text" id="f-address" class="form-input" placeholder="Full address">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Status</label>
+          <select id="f-status" class="form-select">
+            <option value="New">New</option>
+            <option value="Pending Info">Pending Info</option>
+            <option value="Waiting">Waiting</option>
+            <option value="Scheduled">Scheduled</option>
+            <option value="Installed">Installed</option>
+            <option value="Complete">Complete</option>
+            <option value="Cancelled">Cancelled</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Install Date</label>
+          <input type="date" id="f-date" class="form-input">
+        </div>
+        <div class="form-group full">
+          <label class="form-label">Waiting For</label>
+          <input type="text" id="f-waiting" class="form-input" placeholder="e.g. Waiting for council approval">
+        </div>
+        <div class="form-group full">
+          <label class="form-label">Notes</label>
+          <textarea id="f-notes" class="form-textarea" placeholder="Any relevant notes..."></textarea>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-danger" id="btn-delete" onclick="deleteJob()" style="display:none;margin-right:auto">Delete</button>
+      <button class="btn-secondary" onclick="closeModal('job-modal')">Cancel</button>
+      <button class="btn-primary" onclick="saveJob()">Save Job</button>
+    </div>
+  </div>
+</div>
+
+<!-- D365 / WHATSAPP MODAL -->
+<div class="modal-overlay" id="gen-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="gen-modal-title">Generated Text</div>
+      <button class="btn-icon" onclick="closeModal('gen-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="gen-box" id="gen-box"></div>
+      <button class="btn-copy" id="btn-copy-gen" onclick="copyGen()">Copy to clipboard</button>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-secondary" onclick="closeModal('gen-modal')">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ─── CONFIG ───────────────────────────────────────────────────────────────────
+const DEFAULT_URL  = 'https://xbeozhucbgpqxujojpob.supabase.co';
+const DEFAULT_KEY  = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhiZW96aHVjYmdwcXh1am9qcG9iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU3Mjk2ODYsImV4cCI6MjA5MTMwNTY4Nn0.ecE534MQtl0oMMD7H_PEjK0t51HJZrjI2Ml5SPgEU1E';
+
+let SUPABASE_URL = localStorage.getItem('sb_url') || DEFAULT_URL;
+let SUPABASE_KEY = localStorage.getItem('sb_key') || DEFAULT_KEY;
+
+let supabase;
+let jobs = [];
+let editingId = null;
+let scheduleMonth = new Date();
+scheduleMonth.setDate(1);
+
+let salespeople = JSON.parse(localStorage.getItem('salespeople') || '["Jack","Harvey","Ede","Mike"]');
+let callLog = JSON.parse(localStorage.getItem('callLog') || '{}');
+
+// Reset call log daily
+const today = new Date().toISOString().split('T')[0];
+if (localStorage.getItem('callLogDate') !== today) {
+  callLog = {};
+  localStorage.setItem('callLog', '{}');
+  localStorage.setItem('callLogDate', today);
+}
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+function initSupabase() {
+  supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+}
+
+async function init() {
+  initSupabase();
+  renderSalespeople();
+  populateSalesFilter();
+  populateSalesSelect();
+  document.getElementById('cfg-url').value = SUPABASE_URL;
+  document.getElementById('cfg-key').value = SUPABASE_KEY;
+  await loadJobs();
+}
+
+// ─── DATA ─────────────────────────────────────────────────────────────────────
+async function loadJobs() {
+  document.getElementById('table-loading').style.display = 'flex';
+  document.getElementById('job-table').style.display = 'none';
+  document.getElementById('table-empty').style.display = 'none';
+
+  const { data, error } = await supabase
+    .from('jobs')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  document.getElementById('table-loading').style.display = 'none';
+
+  if (error) { showToast('Failed to load jobs: ' + error.message, true); return; }
+  jobs = data || [];
+  renderAll();
+}
+
+async function saveJob() {
+  const job = {
+    case_number: document.getElementById('f-case').value.trim(),
+    client_name: document.getElementById('f-client').value.trim(),
+    address:     document.getElementById('f-address').value.trim(),
+    system_type: document.getElementById('f-system').value,
+    salesperson: document.getElementById('f-sales').value,
+    status:      document.getElementById('f-status').value,
+    install_date: document.getElementById('f-date').value || null,
+    waiting_for: document.getElementById('f-waiting').value.trim(),
+    notes:       document.getElementById('f-notes').value.trim(),
+    updated_at:  new Date().toISOString(),
+  };
+
+  if (!job.client_name) { showToast('Client name is required', true); return; }
+
+  let error;
+  if (editingId) {
+    ({ error } = await supabase.from('jobs').update(job).eq('id', editingId));
+  } else {
+    ({ error } = await supabase.from('jobs').insert(job));
+  }
+
+  if (error) { showToast('Save failed: ' + error.message, true); return; }
+  closeModal('job-modal');
+  showToast(editingId ? 'Job updated' : 'Job added');
+  await loadJobs();
+}
+
+async function deleteJob() {
+  if (!editingId) return;
+  if (!confirm('Delete this job?')) return;
+  const { error } = await supabase.from('jobs').delete().eq('id', editingId);
+  if (error) { showToast('Delete failed', true); return; }
+  closeModal('job-modal');
+  showToast('Job deleted');
+  await loadJobs();
+}
+
+// ─── RENDER ───────────────────────────────────────────────────────────────────
+function renderAll() {
+  renderStats();
+  renderTable();
+  renderWaiting();
+  renderSchedule();
+  updateBadges();
+}
+
+function getFiltered() {
+  const q = document.getElementById('search').value.toLowerCase();
+  const fs = document.getElementById('filter-status').value;
+  const fsy = document.getElementById('filter-system').value;
+  const fsa = document.getElementById('filter-sales').value;
+
+  return jobs.filter(j => {
+    const matchQ = !q || (j.client_name||'').toLowerCase().includes(q)
+      || (j.case_number||'').toLowerCase().includes(q)
+      || (j.address||'').toLowerCase().includes(q);
+    const matchS = !fs || j.status === fs;
+    const matchSy = !fsy || j.system_type === fsy;
+    const matchSa = !fsa || j.salesperson === fsa;
+    return matchQ && matchS && matchSy && matchSa;
+  });
+}
+
+function renderStats() {
+  const total = jobs.length;
+  const waiting = jobs.filter(j => j.status === 'Waiting' || j.status === 'Pending Info').length;
+  const scheduled = jobs.filter(j => j.status === 'Scheduled').length;
+  const installed = jobs.filter(j => j.status === 'Installed').length;
+
+  document.getElementById('stats-row').innerHTML = `
+    <div class="stat-card"><div class="stat-label">Total Jobs</div><div class="stat-value">${total}</div></div>
+    <div class="stat-card"><div class="stat-label">Waiting</div><div class="stat-value warn">${waiting}</div></div>
+    <div class="stat-card"><div class="stat-label">Scheduled</div><div class="stat-value accent">${scheduled}</div></div>
+    <div class="stat-card"><div class="stat-label">Installed</div><div class="stat-value">${installed}</div></div>
+    <div class="stat-card"><div class="stat-label">Calls Today</div><div class="stat-value">${Object.values(callLog).reduce((a,b)=>a+b,0)}</div></div>
+  `;
+}
+
+const STATUS_CLASS = {
+  'New': 's-new', 'Pending Info': 's-pending', 'Waiting': 's-waiting',
+  'Scheduled': 's-scheduled', 'Installed': 's-installed',
+  'Complete': 's-complete', 'Cancelled': 's-cancelled'
+};
+const SYS_CLASS = {
+  'HRV': 'sys-hrv', 'Water': 'sys-water', 'Heat Pump': 'sys-heatpump', 'UpGrade': 'sys-upgrade'
+};
+
+function renderTable() {
+  const filtered = getFiltered();
+  const tbody = document.getElementById('job-tbody');
+  const table = document.getElementById('job-table');
+  const empty = document.getElementById('table-empty');
+
+  if (filtered.length === 0) {
+    table.style.display = 'none';
+    empty.style.display = 'block';
+    return;
+  }
+  table.style.display = 'table';
+  empty.style.display = 'none';
+
+  tbody.innerHTML = filtered.map(j => {
+    const calls = callLog[j.id] || 0;
+    const maxed = calls >= 2;
+    const dots = [0,1].map(i => `<div class="call-dot${i < calls ? (maxed ? ' maxed' : ' filled') : ''}"></div>`).join('');
+    const dateStr = j.install_date ? new Date(j.install_date).toLocaleDateString('en-NZ', {day:'numeric',month:'short'}) : '—';
+
+    return `<tr onclick="openEditModal(${j.id})">
+      <td><span class="case-num">${j.case_number || '—'}</span></td>
+      <td><span class="client-name">${j.client_name || '—'}</span></td>
+      <td><span class="address-cell" title="${j.address||''}">${j.address || '—'}</span></td>
+      <td><span class="sys-badge ${SYS_CLASS[j.system_type]||''}">${j.system_type||'—'}</span></td>
+      <td><span class="salesperson-cell">${j.salesperson||'—'}</span></td>
+      <td><span class="badge-status ${STATUS_CLASS[j.status]||''}">${j.status||'—'}</span></td>
+      <td><span class="install-date-cell">${dateStr}</span></td>
+      <td onclick="event.stopPropagation()">
+        <div class="call-counter">
+          <div class="call-dots">${dots}</div>
+          <button class="btn-call" onclick="logCall(${j.id})" ${maxed ? 'disabled' : ''}>Call</button>
+        </div>
+      </td>
+      <td onclick="event.stopPropagation()">
+        <div class="action-btns">
+          <button class="btn-icon" title="D365 update" onclick="genD365(${j.id})">📋</button>
+          <button class="btn-icon" title="WhatsApp chase" onclick="genWhatsApp(${j.id})">💬</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function renderWaiting() {
+  const waiting = jobs.filter(j => j.status === 'Waiting' || j.status === 'Pending Info' || j.waiting_for);
+  const el = document.getElementById('waiting-list');
+  if (waiting.length === 0) {
+    el.innerHTML = '<div class="empty-state"><div class="empty-state-title">No jobs waiting</div></div>';
+    return;
+  }
+  el.innerHTML = waiting.map(j => {
+    const days = j.updated_at ? Math.floor((new Date() - new Date(j.updated_at)) / 86400000) : 0;
+    return `<div class="waiting-card" onclick="openEditModal(${j.id})">
+      <div class="waiting-info">
+        <div class="waiting-name">${j.client_name} <span style="color:var(--text2);font-size:12px;font-family:var(--mono)">${j.case_number||''}</span></div>
+        <div class="waiting-for">${j.waiting_for || j.status}</div>
+      </div>
+      <div class="waiting-days">${days}d ago</div>
+      <div class="waiting-actions" onclick="event.stopPropagation()">
+        <button class="btn-icon" title="WhatsApp chase" onclick="genWhatsApp(${j.id})">💬</button>
+        <button class="btn-icon" title="D365 update" onclick="genD365(${j.id})">📋</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderSchedule() {
+  const yr = scheduleMonth.getFullYear();
+  const mo = scheduleMonth.getMonth();
+  document.getElementById('month-label').textContent =
+    scheduleMonth.toLocaleDateString('en-NZ', {month:'long', year:'numeric'});
+
+  const daysInMonth = new Date(yr, mo+1, 0).getDate();
+  const scheduled = jobs.filter(j => {
+    if (!j.install_date) return false;
+    const d = new Date(j.install_date);
+    return d.getFullYear() === yr && d.getMonth() === mo;
+  });
+
+  const byDay = {};
+  scheduled.forEach(j => {
+    const day = new Date(j.install_date).getDate();
+    if (!byDay[day]) byDay[day] = [];
+    byDay[day].push(j);
+  });
+
+  let html = '';
+  for (let d = 1; d <= daysInMonth; d++) {
+    const date = new Date(yr, mo, d);
+    const dow = date.toLocaleDateString('en-NZ', {weekday:'short'});
+    const dayJobs = byDay[d] || [];
+    const isToday = new Date().toDateString() === date.toDateString();
+    html += `<div class="schedule-day" style="${isToday ? 'border-color:var(--accent)' : ''}">
+      <div class="schedule-day-header" style="${isToday ? 'color:var(--accent)' : ''}">
+        <span class="day-num">${d}</span>${dow}
+      </div>
+      ${dayJobs.length ? dayJobs.map(j => `
+        <div class="schedule-job" onclick="openEditModal(${j.id})">
+          <div class="schedule-job-name">${j.client_name}</div>
+          <div class="schedule-job-sys">${j.system_type} · ${j.salesperson||'—'}</div>
+        </div>`).join('') : '<div class="empty-day">Free</div>'}
+    </div>`;
+  }
+  document.getElementById('schedule-grid').innerHTML = html;
+}
+
+function updateBadges() {
+  document.getElementById('badge-jobs').textContent = jobs.length;
+  const w = jobs.filter(j => j.status === 'Waiting' || j.status === 'Pending Info' || j.waiting_for).length;
+  document.getElementById('badge-waiting').textContent = w;
+}
+
+// ─── CALLS ────────────────────────────────────────────────────────────────────
+function logCall(id) {
+  const current = callLog[id] || 0;
+  if (current >= 2) return;
+  callLog[id] = current + 1;
+  localStorage.setItem('callLog', JSON.stringify(callLog));
+  renderTable();
+  renderStats();
+  showToast(`Call ${callLog[id]}/2 logged`);
+}
+
+// ─── GENERATE TEXT ────────────────────────────────────────────────────────────
+function getJob(id) { return jobs.find(j => j.id === id); }
+
+function genD365(id) {
+  const j = getJob(id);
+  if (!j) return;
+  const now = new Date().toLocaleDateString('en-NZ', {day:'numeric', month:'long', year:'numeric'});
+  const text = `[${now}] – Admin update
+
+Case: ${j.case_number || 'N/A'}
+Client: ${j.client_name}
+Address: ${j.address || 'N/A'}
+System: ${j.system_type}
+Sales: ${j.salesperson || 'N/A'}
+Status: ${j.status}${j.install_date ? `\nInstall Date: ${new Date(j.install_date).toLocaleDateString('en-NZ', {day:'numeric',month:'long',year:'numeric'})}` : ''}${j.waiting_for ? `\nWaiting For: ${j.waiting_for}` : ''}${j.notes ? `\n\nNotes: ${j.notes}` : ''}`;
+
+  showGenModal('D365 Update Note', text);
+}
+
+function genWhatsApp(id) {
+  const j = getJob(id);
+  if (!j) return;
+  const sales = j.salesperson || 'Hi';
+  const text = `Hi ${sales}, just following up on ${j.client_name} (${j.case_number || j.system_type} – ${j.address || 'address TBC'}).${j.waiting_for ? `\n\nCurrently waiting on: ${j.waiting_for}.` : ''}\n\nCould you please provide an update when you get a chance? Thanks!`;
+  showGenModal('WhatsApp Chase Message', text);
+}
+
+function showGenModal(title, text) {
+  document.getElementById('gen-modal-title').textContent = title;
+  document.getElementById('gen-box').textContent = text;
+  document.getElementById('btn-copy-gen').textContent = 'Copy to clipboard';
+  document.getElementById('btn-copy-gen').classList.remove('copied');
+  document.getElementById('gen-modal').classList.add('open');
+}
+
+function copyGen() {
+  const text = document.getElementById('gen-box').textContent;
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = document.getElementById('btn-copy-gen');
+    btn.textContent = '✓ Copied!';
+    btn.classList.add('copied');
+  });
+}
+
+// ─── MODALS ───────────────────────────────────────────────────────────────────
+function openNewJobModal() {
+  editingId = null;
+  document.getElementById('modal-title').textContent = 'New Job';
+  document.getElementById('btn-delete').style.display = 'none';
+  clearForm();
+  document.getElementById('job-modal').classList.add('open');
+}
+
+function openEditModal(id) {
+  const j = getJob(id);
+  if (!j) return;
+  editingId = id;
+  document.getElementById('modal-title').textContent = 'Edit Job';
+  document.getElementById('btn-delete').style.display = 'block';
+  document.getElementById('f-case').value = j.case_number || '';
+  document.getElementById('f-client').value = j.client_name || '';
+  document.getElementById('f-address').value = j.address || '';
+  document.getElementById('f-system').value = j.system_type || 'HRV';
+  document.getElementById('f-sales').value = j.salesperson || '';
+  document.getElementById('f-status').value = j.status || 'New';
+  document.getElementById('f-date').value = j.install_date || '';
+  document.getElementById('f-waiting').value = j.waiting_for || '';
+  document.getElementById('f-notes').value = j.notes || '';
+  document.getElementById('job-modal').classList.add('open');
+}
+
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+function clearForm() {
+  ['f-case','f-client','f-address','f-waiting','f-notes','f-date'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('f-system').value = 'HRV';
+  document.getElementById('f-status').value = 'New';
+  if (salespeople.length) document.getElementById('f-sales').value = salespeople[0];
+}
+
+// ─── SALESPEOPLE ──────────────────────────────────────────────────────────────
+function renderSalespeople() {
+  document.getElementById('sales-list').innerHTML = salespeople.map((s, i) =>
+    `<div class="config-item">
+      <input type="text" value="${s}" onchange="salespeople[${i}]=this.value;saveSales()">
+      <button class="btn-icon danger" onclick="removeSales(${i})">✕</button>
+    </div>`
+  ).join('');
+}
+
+function addSalesperson() {
+  const v = document.getElementById('new-sales-input').value.trim();
+  if (!v) return;
+  salespeople.push(v);
+  saveSales();
+  document.getElementById('new-sales-input').value = '';
+}
+
+function removeSales(i) {
+  salespeople.splice(i, 1);
+  saveSales();
+}
+
+function saveSales() {
+  localStorage.setItem('salespeople', JSON.stringify(salespeople));
+  renderSalespeople();
+  populateSalesFilter();
+  populateSalesSelect();
+}
+
+function populateSalesFilter() {
+  const el = document.getElementById('filter-sales');
+  const cur = el.value;
+  el.innerHTML = '<option value="">All sales</option>' + salespeople.map(s => `<option value="${s}">${s}</option>`).join('');
+  el.value = cur;
+}
+
+function populateSalesSelect() {
+  const el = document.getElementById('f-sales');
+  el.innerHTML = salespeople.map(s => `<option value="${s}">${s}</option>`).join('');
+}
+
+// ─── SCHEDULE ─────────────────────────────────────────────────────────────────
+function changeMonth(d) {
+  scheduleMonth.setMonth(scheduleMonth.getMonth() + d);
+  renderSchedule();
+}
+
+// ─── CONFIG ───────────────────────────────────────────────────────────────────
+function saveConfig() {
+  SUPABASE_URL = document.getElementById('cfg-url').value.trim();
+  SUPABASE_KEY = document.getElementById('cfg-key').value.trim();
+  localStorage.setItem('sb_url', SUPABASE_URL);
+  localStorage.setItem('sb_key', SUPABASE_KEY);
+  initSupabase();
+  loadJobs();
+  showToast('Config saved, reconnecting...');
+}
+
+// ─── NAV ──────────────────────────────────────────────────────────────────────
+function switchView(v) {
+  document.querySelectorAll('.view').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(el => el.classList.remove('active'));
+  document.getElementById('view-' + v).classList.add('active');
+  document.getElementById('tab-' + v).classList.add('active');
+}
+
+// ─── TOAST ────────────────────────────────────────────────────────────────────
+let toastTimer;
+function showToast(msg, isError = false) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (isError ? ' error' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+// ─── KEYBOARD ─────────────────────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    closeModal('job-modal');
+    closeModal('gen-modal');
+  }
+});
+
+// ─── START ────────────────────────────────────────────────────────────────────
+init();
+</script>
+</body>
+</html>
